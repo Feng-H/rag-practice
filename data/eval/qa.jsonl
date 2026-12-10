@@ -1,0 +1,18 @@
+{"id": "q01", "type": "single", "question": "RAG 原论文里的检索器和生成器分别是什么？", "gold_docs": ["01-rag-origin", "02-dpr"], "keywords": ["DPR", "BART"]}
+{"id": "q02", "type": "single", "question": "DPR 训练时用了什么负采样技巧？", "gold_docs": ["02-dpr"], "keywords": ["in-batch negatives"]}
+{"id": "q03", "type": "single", "question": "FiD 如何融合多个检索段落？", "gold_docs": ["03-fid"], "keywords": ["分别", "解码器", "交叉注意力"]}
+{"id": "q04", "type": "single", "question": "Self-RAG 有哪些反思令牌？", "gold_docs": ["04-self-rag"], "keywords": ["Retrieve", "ISREL", "ISSUP", "ISUSE"]}
+{"id": "q05", "type": "single", "question": "GraphRAG 用哪个算法做社区发现？", "gold_docs": ["06-graphrag"], "keywords": ["Leiden"]}
+{"id": "q06", "type": "single", "question": "HippoRAG 用什么算法在图上做多跳传播？", "gold_docs": ["08-hipporag"], "keywords": ["Personalized PageRank"]}
+{"id": "q07", "type": "multi", "question": "Self-RAG 的反思令牌思想，和哪篇工作的主动检索思路一脉相承？", "gold_docs": ["04-self-rag", "11-flare"], "keywords": ["FLARE", "阈值"], "note": "跨两篇文档的关联"}
+{"id": "q08", "type": "multi", "question": "哪些工作把检索与推理步骤交替进行？", "gold_docs": ["09-react", "10-ircot"], "keywords": ["ReAct", "IRCoT"]}
+{"id": "q09", "type": "multi", "question": "GraphRAG 和 LightRAG 在检索阶段的做法有什么区别？", "gold_docs": ["06-graphrag", "07-lightrag"], "keywords": ["社区摘要", "双层"]}
+{"id": "q10", "type": "multi", "question": "CRAG 和 Self-RAG 在评估检索质量上有什么不同做法？", "gold_docs": ["05-corrective-rag", "04-self-rag"], "keywords": ["T5", "反思令牌"]}
+{"id": "q11", "type": "global", "question": "这批资料整体上可以分成哪几个技术方向？", "gold_docs": [], "keywords": ["检索", "图", "智能体"]}
+{"id": "q12", "type": "global", "question": "从 2020 到 2024 年，RAG 的演进主线是什么？", "gold_docs": [], "keywords": ["检索", "图", "智能体"]}
+{"id": "q13", "type": "single", "question": "为什么分块大小会影响 RAG 效果？", "gold_docs": ["14-rag-engineering"], "keywords": ["噪声", "语义", "重叠"]}
+{"id": "q14", "type": "single", "question": "HNSW 相比暴力检索有什么取舍？", "gold_docs": ["15-vector-index"], "keywords": ["召回", "内存", "延迟"]}
+{"id": "q15", "type": "single", "question": "Lost in the Middle 现象说明什么？", "gold_docs": ["14-rag-engineering"], "keywords": ["中间", "U 形"]}
+{"id": "q16", "type": "single", "question": "RAGAS 用哪几个指标评测 RAG？", "gold_docs": ["13-ragas"], "keywords": ["Faithfulness", "Context Recall"]}
+{"id": "q17", "type": "multi", "question": "如果检索结果本身是错的，有哪些工作提出了纠正或过滤机制？", "gold_docs": ["05-corrective-rag", "04-self-rag"], "keywords": ["CRAG", "ISREL"]}
+{"id": "q18", "type": "unanswerable", "question": "阿里巴巴的 Qwen 模型在这批资料里的召回率是多少？", "gold_docs": [], "keywords": [], "note": "语料中不存在，应拒答"}

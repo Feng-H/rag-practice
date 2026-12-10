@@ -1,0 +1,16 @@
+[project]
+name = "rag-practice"
+version = "0.1.0"
+description = "从 Naive RAG 到 GraphRAG 到 Agentic RAG 的分阶段学习仓库"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "jieba>=0.42",
+]
+
+[project.optional-dependencies]
+# 想用真正的语义向量时安装（onnxruntime，无需 GPU/torch）
+embed = ["fastembed>=0.3"]
+
+[tool.setuptools]
+packages = ["rag"]
