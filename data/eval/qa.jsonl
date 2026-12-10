@@ -10,9 +10,19 @@
 {"id": "q10", "type": "multi", "question": "CRAG 和 Self-RAG 在评估检索质量上有什么不同做法？", "gold_docs": ["05-corrective-rag", "04-self-rag"], "keywords": ["T5", "反思令牌"]}
 {"id": "q11", "type": "global", "question": "这批资料整体上可以分成哪几个技术方向？", "gold_docs": [], "keywords": ["检索", "图", "智能体"]}
 {"id": "q12", "type": "global", "question": "从 2020 到 2024 年，RAG 的演进主线是什么？", "gold_docs": [], "keywords": ["检索", "图", "智能体"]}
-{"id": "q13", "type": "single", "question": "为什么分块大小会影响 RAG 效果？", "gold_docs": ["14-rag-engineering"], "keywords": ["噪声", "语义", "重叠"]}
+{"id": "q13", "type": "single", "question": "为什么分块大小会影响 RAG 效果？", "gold_docs": ["14-rag-engineering", "15-vector-index"], "keywords": ["噪声", "语义", "重叠"], "note": "答案句同时出现在 14 和 15"}
 {"id": "q14", "type": "single", "question": "HNSW 相比暴力检索有什么取舍？", "gold_docs": ["15-vector-index"], "keywords": ["召回", "内存", "延迟"]}
 {"id": "q15", "type": "single", "question": "Lost in the Middle 现象说明什么？", "gold_docs": ["14-rag-engineering"], "keywords": ["中间", "U 形"]}
 {"id": "q16", "type": "single", "question": "RAGAS 用哪几个指标评测 RAG？", "gold_docs": ["13-ragas"], "keywords": ["Faithfulness", "Context Recall"]}
 {"id": "q17", "type": "multi", "question": "如果检索结果本身是错的，有哪些工作提出了纠正或过滤机制？", "gold_docs": ["05-corrective-rag", "04-self-rag"], "keywords": ["CRAG", "ISREL"]}
 {"id": "q18", "type": "unanswerable", "question": "阿里巴巴的 Qwen 模型在这批资料里的召回率是多少？", "gold_docs": [], "keywords": [], "note": "语料中不存在，应拒答"}
+{"id": "q19", "type": "single", "question": "哪个工作用 in-batch negatives 训练检索器？", "gold_docs": ["02-dpr"], "keywords": ["DPR"], "note": "与 01-rag-origin 共享「检索器」词汇，易混"}
+{"id": "q20", "type": "single", "question": "哪个方法把段落分别编码后在解码器里融合？", "gold_docs": ["03-fid"], "keywords": ["FiD"], "note": "与 01/02 共享编码器词汇"}
+{"id": "q21", "type": "single", "question": "哪个工作用 T5 小模型判断检索结果是否相关？", "gold_docs": ["05-corrective-rag"], "keywords": ["CRAG"], "note": "T5 也出现在 12-adaptive-rag"}
+{"id": "q22", "type": "multi", "question": "哪些技术用到了图上的传播或社区划分？", "gold_docs": ["08-hipporag", "06-graphrag"], "keywords": ["PageRank", "Leiden"]}
+{"id": "q23", "type": "single", "question": "哪个工作提出用反思令牌控制检索时机，并且需要额外训练 critic？", "gold_docs": ["04-self-rag"], "keywords": ["Self-RAG", "critic"], "note": "与 05-corrective-rag 的「评估器」易混"}
+{"id": "q24", "type": "single", "question": "不需要额外训练、靠概率阈值触发检索的方法是什么？", "gold_docs": ["11-flare"], "keywords": ["FLARE"], "note": "改写式提问，字面不重合"}
+{"id": "q25", "type": "multi", "question": "混合检索和重排分别解决什么问题？", "gold_docs": ["14-rag-engineering", "02-dpr"], "keywords": ["召回", "精排"]}
+{"id": "q26", "type": "single", "question": "nprobe 参数属于哪种索引结构？", "gold_docs": ["15-vector-index"], "keywords": ["IVF"], "note": "问题前提带误导（问句里出现 HNSW 之外的词）"}
+{"id": "q27", "type": "global", "question": "这些工作里，哪些属于「检索时机」这条线？", "gold_docs": [], "keywords": ["Self-RAG", "FLARE", "Adaptive-RAG"]}
+{"id": "q28", "type": "unanswerable", "question": "LangChain 的默认 chunk_size 是多少？", "gold_docs": [], "keywords": [], "note": "语料中没有 LangChain"}

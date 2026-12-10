@@ -69,7 +69,7 @@ class KnowledgeBase:
 
         embedder = get_embedder(settings)
         matrix = embedder.encode([c.text for c in chunks])
-        store = VectorStore(embedder.dim)
+        store = VectorStore()
         store.add(chunks, matrix)
         bm25 = BM25Index()
         bm25.add(chunks)
@@ -127,19 +127,26 @@ class KnowledgeBase:
         """Advanced RAG：多查询改写 → 混合检索 → RRF → 重排 → small-to-big。"""
         k = k or self.settings.top_k
         queries = MultiQueryExpander(self.llm, self.hybrid).expand(question) if use_multiquery else [question]
-        rankings: list[list[ScoredChunk]] = []
-        for q in queries:
-            rankings.append(self.hybrid.search(q, self.settings.candidate_k).chunks)
-        # 原始查询权重最高，改写出来的子查询只做补充：否则噪声会挤掉正确命中
-        weights = [1.0] + [0.5] * (len(rankings) - 1)
-        fused = rrf_fuse(rankings, self.settings.rrf_k, self.settings.candidate_k, weights=weights)
+        # 宽召回：每条查询都取稠密+稀疏的并集，不截断。
+        # 重排阶段才做「严精排」，而且一律以**原始问题**打分 ——
+        # 这样改写出来的子查询只贡献召回，不会因为自己分数高而把偏题的块顶上来。
         if use_rerank:
-            fused = LexicalReranker().rerank(question, fused, k).chunks
+            pool: dict[str, ScoredChunk] = {}
+            for q in queries:
+                for sc in self.hybrid.candidates(q, self.settings.candidate_k):
+                    pool.setdefault(sc.chunk.id, sc)
+            candidates = list(pool.values())
+            fused = LexicalReranker(self.embedder).rerank(question, candidates, k).chunks
         else:
-            fused = fused[:k]
+            # 没有重排器时必须走 RRF：稠密余弦和 BM25 分数不可比，
+            # 直接按原始分排序会让 BM25（无上界）单方面霸榜。
+            rankings = [self.hybrid.search(q, self.settings.candidate_k).chunks for q in queries]
+            weights = [1.0] + [0.5] * (len(rankings) - 1)
+            fused = rrf_fuse(rankings, self.settings.rrf_k, k, weights=weights)
+            candidates = [sc for r in rankings for sc in r]
         contexts = self.parent_expander.expand(fused) if use_parent else [s.chunk for s in fused]
         ans = answer_question(question, contexts, self.llm, known_terms=self.vocab)
-        ans.trace.append(f"改写查询 {len(queries)} 条 → 候选 {sum(len(r) for r in rankings)} → 融合/重排 {len(fused)} → 父块 {len(contexts)}")
+        ans.trace.append(f"改写查询 {len(queries)} 条 → 宽召回 {len(candidates)} 块 → 重排 {len(fused)} → 父块 {len(contexts)}")
         return ans
 
     GLOBAL_HINTS = ("整体", "总结", "综述", "主题", "趋势", "演进", "主线", "哪些方向", "全景", "概括")

@@ -36,9 +36,10 @@ class Settings:
     max_tokens: int = 1024
 
     # 向量
-    embed_backend: str = "hash"  # hash | fastembed | openai
+    embed_backend: str = "hash"  # hash | gemini | openai | fastembed
     embed_model: str = "BAAI/bge-small-zh-v1.5"
-    embed_dim: int = 1024
+    embed_dim: int = 0  # 0 = 模型原生维度；HTTP 后端可用它做 Matryoshka 截断
+    hash_dim: int = 1024  # 仅 HashEmbedder 使用
 
     # 检索
     top_k: int = 5
@@ -68,6 +69,7 @@ class Settings:
             max_tokens=int(env.get("RAG_MAX_TOKENS", 1024)),
             embed_backend=env.get("RAG_EMBED_BACKEND", "hash"),
             embed_model=env.get("RAG_EMBED_MODEL", "BAAI/bge-small-zh-v1.5"),
+            embed_dim=int(env.get("RAG_EMBED_DIM", 0)),
             top_k=int(env.get("RAG_TOP_K", 5)),
             chunk_size=int(env.get("RAG_CHUNK_SIZE", 320)),
             chunk_overlap=int(env.get("RAG_CHUNK_OVERLAP", 60)),

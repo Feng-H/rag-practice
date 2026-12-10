@@ -54,7 +54,7 @@ class ScoredChunk:
 class VectorStore:
     """暴力余弦检索。O(N·d)，N 在几万以内完全够用，也便于看清原理。"""
 
-    def __init__(self, dim: int):
+    def __init__(self, dim: int = 0):
         self.dim = dim
         self.chunks: list[Chunk] = []
         self.matrix: np.ndarray = np.zeros((0, dim), dtype=np.float32)
@@ -62,6 +62,10 @@ class VectorStore:
     def add(self, chunks: list[Chunk], vectors: np.ndarray) -> None:
         if not len(chunks):
             return
+        if self.matrix.shape[0] == 0:
+            # 维度以实际向量为准：Matryoshka 截断 / 换模型时声明值可能不准
+            self.dim = vectors.shape[1]
+            self.matrix = np.zeros((0, self.dim), dtype=np.float32)
         self.chunks.extend(chunks)
         self.matrix = np.vstack([self.matrix, vectors.astype(np.float32)])
 

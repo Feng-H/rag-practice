@@ -1,7 +1,10 @@
 # rag-practice：从 Naive RAG 到 GraphRAG 到 Agentic RAG
 
-一套**能跑、能改、能量化对比**的 RAG 学习仓库。15 篇中文语料、65 个 chunk、18 道评测题，
+一套**能跑、能改、能量化对比**的 RAG 学习仓库。15 篇中文语料、65 个 chunk、28 道评测题，
 四个阶段共用同一份语料和同一套指标，因此你能看清「加了什么组件 → 哪个指标动了」。
+
+当前向量后端：**gemini-embedding-2**（3072 维，走本地网关）。换成哈希向量只需一行环境变量，
+两套数字都在下面 —— 换向量前后结论完全不同，这本身就是最好的一课（见 `docs/07`）。
 
 ```
 Naive RAG  →  Advanced RAG  →  GraphRAG  →  Agentic RAG
@@ -24,46 +27,59 @@ python3 -m venv .venv && .venv/bin/pip install numpy jieba
 .venv/bin/python stages/s4_agentic.py
 ```
 
-**不需要 API Key**：默认走「哈希向量 + 抽取式回答」的离线模式，整条流水线可验证。
-想要真正的语义向量和自然语言生成，复制 `.env.example` 为 `.env` 填上任意 OpenAI 兼容端点即可：
+**三种运行模式**，切换只改 `.env`：
 
 ```bash
-cp .env.example .env
-# RAG_BASE_URL=https://api.deepseek.com/v1
-# RAG_MODEL=deepseek-chat
-# RAG_API_KEY=sk-...
-# 想要真语义向量（约 100MB 模型，CPU 可跑）：
-# .venv/bin/pip install fastembed  &&  RAG_EMBED_BACKEND=fastembed
+# 1) 完全离线（零依赖、零网络）：哈希向量 + 抽取式回答
+RAG_EMBED_BACKEND=hash .venv/bin/python cli.py eval
+
+# 2) 真语义向量（当前默认）：gemini-embedding-2，走 OpenAI 兼容网关
+RAG_EMBED_BACKEND=gemini RAG_EMBED_MODEL=gemini-embedding-2 \
+RAG_BASE_URL=http://127.0.0.1:3430/v1 RAG_API_KEY=*** .venv/bin/python cli.py eval
+
+# 3) 再加真生成：填上 RAG_MODEL（任意 OpenAI 兼容 chat 模型）
+RAG_MODEL=deepseek-chat .venv/bin/python cli.py ask "..." --stage advanced
 ```
 
-## 当前基线（离线模式，18 题，k=5）
+`.env` 已经配好模式 2。`RAG_MODEL` 留空时生成走抽取式降级 —— 这是故意的：
+**只换向量、不动生成**，才能把「向量质量」的贡献单独隔离出来。
+
+## 基线（28 题，k=5，生成统一用抽取式）
+
+**A. 哈希向量（只有字面相似度）**
 
 ```
 阶段              hit@k      mrr   ndcg@k       kw     cite  abstain
-naive           0.867    0.511    0.551    0.314    0.406    1.000
-advanced        0.933    0.728    0.723    0.461    0.496    1.000
-graph           0.933    0.750    0.702    0.451    0.476    1.000
-agentic         0.933    0.711    0.721    0.451    0.479    1.000
+naive           0.870    0.616    0.618    0.359    0.444    1.000
+advanced        0.957    0.804    0.792    0.494    0.512    1.000
+graph           0.913    0.739    0.695    0.468    0.467    1.000
+agentic         0.957    0.721    0.755    0.526    0.504    1.000
 ```
 
-按题型拆开，才能看出每个阶段的真实价值：
+**B. gemini-embedding-2（真语义）**
 
 ```
-阶段              single        multi         global
-naive        0.80/0.22      1.00/0.50      -/0.33
-advanced     0.90/0.32      1.00/0.80      -/0.33
-graph        0.90/0.32      1.00/0.70      -/0.50
-agentic      0.90/0.32      1.00/0.70      -/0.50
+阶段              hit@k      mrr   ndcg@k       kw     cite  abstain
+naive           1.000    1.000    0.991    0.532    0.653    1.000
+advanced        1.000    0.978    0.978    0.558    0.580    1.000
+graph           1.000    0.878    0.837    0.506    0.560    1.000
+agentic         1.000    0.935    0.924    0.545    0.610    1.000
 ```
 
-读法：
-- **Advanced** 主要赢在排序（MRR 0.511 → 0.728）：混合检索 + 重排让「对的块排得更前」。
-- **Graph** 主要赢在**全局问题**（0.33 → 0.50）：社区摘要能回答「整体讲了什么」，这是向量 top-k 的结构性盲区。
-- **Agentic** 的价值不在分数，而在**可控性**：路由、多轮补检索、拒答、可审计轨迹。
-- 所有阶段 abstain=1.0，说明拒答逻辑独立于检索策略——它属于生成层的约束，不是检索层的产物。
+同一个仓库，两套结论：
 
-> 这些数字是**离线降级模式**（哈希向量 + 抽取式答案）下的结果，用于横向比较，不代表生产水平。
-> 接上真 LLM 后 `kw` 会明显上升，但相对排序关系基本不变。
+- **哈希向量下**，`naive → advanced` 是清晰的提升（MRR 0.616 → 0.804）：
+  混合检索 + 重排确实在补字面检索的短板。
+- **换成 gemini 后**，naive 直接打满（MRR 1.000），advanced 反而略低。
+  不是 advanced 变差，而是**检索已经饱和**：15 篇主题分明的文档 + 强向量模型，
+  单跳检索本来就该满分，任何融合都可能引入扰动。
+- 这条饱和线的意义：**先量化 `recall@k`，再决定要不要上高级组件。**
+  检索满分时该投资的是生成质量、拒答、以及更难的问题 —— 不是更多的检索技巧。
+
+`agentic` 的价值不在分数，而在**可控性**：路由、多轮补检索、拒答、可审计轨迹。
+
+> 生成统一是抽取式的，所以 `kw` 只反映「检索到的原文里有没有答案词」，
+> 不反映模型改写/归纳能力。填上 `RAG_MODEL` 后 `kw` 会明显上升，检索指标不变。
 
 ## 学习路线
 
@@ -75,7 +91,9 @@ agentic      0.90/0.32      1.00/0.70      -/0.50
 | **4 Agentic** | 检索几次、检索什么、够不够 | 工具化、路由、ReAct 循环、覆盖度自检、拒答 | `rag/agent.py` | 不同题型走不同工具；轨迹可审计；不可答题拒答 |
 
 配套阅读：[`docs/00-roadmap.md`](docs/00-roadmap.md) 有完整演进逻辑，
-`docs/01` ~ `docs/05` 是每阶段的原理 + 代码对照 + 实验 + 自测题。
+`docs/01` ~ `docs/04` 是每阶段的原理 + 代码对照 + 实验 + 自测题，
+`docs/05` 讲评测方法，`docs/06` 是论文清单，[`docs/07-embedding.md`](docs/07-embedding.md)
+记录了「换向量后端」这次真实替换的全部踩坑与数据。
 
 ## 目录
 
@@ -94,7 +112,7 @@ rag/
   pipeline.py  四阶段统一入口（同一份语料，公平对比）
 stages/        四个教学脚本，逐步打印中间产物
 data/corpus/   15 篇 RAG 技术笔记（语料本身就是学习材料）
-data/eval/     18 道评测题（单跳 / 多跳 / 全局 / 不可答）
+data/eval/     28 道评测题（单跳 16 / 多跳 7 / 全局 3 / 不可答 2）
 ```
 
 ## 建议的 7 天节奏

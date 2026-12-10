@@ -11,7 +11,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import pickle
 import re
+import time
+import urllib.request
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
@@ -102,40 +107,134 @@ class FastEmbedder:
         return self.encode([text])[0]
 
 
-class OpenAIEmbedder:
-    name = "openai"
+class HTTPEmbedder:
+    """OpenAI 兼容 /embeddings 端点（OpenAI、Gemini 网关、Ollama、vLLM 都能用）。
 
-    def __init__(self, model: str = "text-embedding-3-small", api_key: str = "", base_url: str = ""):
-        import json as _json
-        import urllib.request
+    工程上三个细节缺一不可，否则大规模建索引会很难受：
+    1. 批量：一次 64 条，而不是一条一请求
+    2. 重试：网关偶发 429/5xx 时指数退避
+    3. 磁盘缓存：评测要反复重建索引，缓存能把成本从 O(次) 降到 O(1)
+    """
 
-        self._json, self._urllib = _json, urllib.request
+    name = "http"
+    batch_size = 64
+    max_retries = 4
+
+    def __init__(
+        self,
+        model: str,
+        api_key: str = "",
+        base_url: str = "",
+        dimensions: int = 0,
+        cache_path: Path | None = None,
+        timeout: int = 60,
+    ):
         self.model = model
         self.api_key = api_key or SETTINGS.api_key
-        self.base_url = (base_url or SETTINGS.base_url or "https://api.openai.com/v1").rstrip("/")
-        self.dim = 1536
+        self.base_url = (base_url or SETTINGS.base_url).rstrip("/")
+        self.dimensions = dimensions
+        self.timeout = timeout
+        self.dim = dimensions or 3072
+        self.cache_path = cache_path
+        self._cache: dict[str, np.ndarray] = {}
+        if cache_path and cache_path.exists():
+            try:
+                self._cache = pickle.loads(cache_path.read_bytes())
+            except Exception:
+                self._cache = {}
+
+    # -- 缓存 ---------------------------------------------------------
+    def _key(self, text: str) -> str:
+        h = hashlib.blake2b(digest_size=12)
+        h.update(f"{self.model}|{self.dimensions}|{text}".encode("utf-8"))
+        return h.hexdigest()
+
+    def save_cache(self) -> None:
+        if not self.cache_path:
+            return
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        self.cache_path.write_bytes(pickle.dumps(self._cache))
+
+    # -- 请求 ---------------------------------------------------------
+    def _post(self, texts: list[str]) -> np.ndarray:
+        payload: dict = {"model": self.model, "input": texts}
+        if self.dimensions:
+            payload["dimensions"] = self.dimensions
+        body = json.dumps(payload).encode("utf-8")
+        last_err: Exception | None = None
+        for attempt in range(self.max_retries):
+            req = urllib.request.Request(
+                f"{self.base_url}/embeddings",
+                data=body,
+                headers={
+                    "Content-Type": "application/json",
+                    **({"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}),
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                rows = sorted(data["data"], key=lambda d: d.get("index", 0))
+                return np.asarray([r["embedding"] for r in rows], dtype=np.float32)
+            except Exception as e:  # 网络抖动 / 限流 / 5xx
+                last_err = e
+                time.sleep(min(2 ** attempt, 8) * 0.5)
+        raise RuntimeError(f"embedding 请求失败（{self.model} @ {self.base_url}）：{last_err}")
 
     def encode(self, texts: list[str]) -> np.ndarray:
-        req = self._urllib.Request(
-            f"{self.base_url}/embeddings",
-            data=self._json.dumps({"model": self.model, "input": texts}).encode(),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
-            method="POST",
-        )
-        with self._urllib.urlopen(req, timeout=60) as resp:
-            data = self._json.loads(resp.read().decode())
-        vecs = np.asarray([d["embedding"] for d in data["data"]], dtype=np.float32)
-        self.dim = vecs.shape[1]
-        return vecs / np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-9)
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        keys = [self._key(t) for t in texts]
+        missing = [(i, t, k) for i, (t, k) in enumerate(zip(texts, keys)) if k not in self._cache]
+        for start in range(0, len(missing), self.batch_size):
+            batch = missing[start : start + self.batch_size]
+            vecs = self._post([t for _, t, _ in batch])
+            for (_, _, key), vec in zip(batch, vecs):
+                self._cache[key] = vec
+        self.dim = next(iter(self._cache.values())).shape[0]
+        mat = np.vstack([self._cache[k] for k in keys])
+        if missing:
+            self.save_cache()
+        return mat / np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-9)
 
     def encode_one(self, text: str) -> np.ndarray:
         return self.encode([text])[0]
 
 
+class OpenAIEmbedder(HTTPEmbedder):
+    name = "openai"
+
+    def __init__(self, model: str = "text-embedding-3-small", api_key: str = "", base_url: str = "", **kw):
+        super().__init__(model, api_key, base_url or "https://api.openai.com/v1", **kw)
+
+
+class GeminiEmbedder(HTTPEmbedder):
+    """gemini-embedding-2：原生 3072 维，支持 Matryoshka 截断（dimensions 参数）。
+
+    截断到 1024 维能省 2/3 存储，召回损失很小 —— 想试就把 RAG_EMBED_DIM=1024。
+    """
+
+    name = "gemini"
+
+    def __init__(self, model: str = "gemini-embedding-2", api_key: str = "", base_url: str = "", **kw):
+        super().__init__(model, api_key, base_url, **kw)
+
+
 def get_embedder(settings: Settings = SETTINGS) -> Embedder:
+    """backend: hash（默认，零依赖）| gemini | openai | fastembed"""
     backend = settings.embed_backend.lower()
     if backend == "fastembed":
         return FastEmbedder(settings.embed_model)
-    if backend == "openai":
-        return OpenAIEmbedder(settings.embed_model, settings.api_key, settings.base_url)
-    return HashEmbedder(settings.embed_dim)
+    if backend in {"gemini", "openai"}:
+        if not settings.base_url:
+            raise RuntimeError(f"backend={backend} 需要 RAG_BASE_URL 指向 OpenAI 兼容的 /v1 端点")
+        cls = GeminiEmbedder if backend == "gemini" else OpenAIEmbedder
+        return cls(
+            settings.embed_model,
+            settings.api_key,
+            settings.base_url,
+            dimensions=settings.embed_dim,
+            cache_path=settings.index_dir / "embed_cache.pkl",
+        )
+    return HashEmbedder(settings.hash_dim)
