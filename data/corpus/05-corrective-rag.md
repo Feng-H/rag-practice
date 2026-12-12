@@ -1,7 +1,7 @@
 # CRAG：纠正式检索增强
 
 ## 核心问题
-如果检索结果本身就是错的，生成器再强也只会「自信地胡说」。CRAG（Corrective Retrieval Augmented Generation）由 Yan 等人于 2024 年提出，思路是先评估检索质量，再决定怎么纠正。
+如果检索结果本身就是错的，生成器再强也只会「自信地胡说」。CRAG（Corrective Retrieval Augmented Generation）由 Shi-Qi Yan 等人于 2024 年提出，思路是先评估检索质量，再决定怎么纠正。
 
 ## 三段式流程
 1. 检索评估器：一个轻量 T5 模型给「问题-段落」对打相关性分，把结果分为 Correct（正确）、Incorrect（错误）、Ambiguous（模糊）三档。
